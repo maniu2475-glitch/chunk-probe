@@ -133,6 +133,29 @@ node chunk-probe.js --input "your text"   # probe your own input
 node chunk-probe.js --json                # machine-readable report
 ```
 
+### Putting a real newline into `--input`
+
+`--input` reads the argument exactly as the shell hands it over — no escaping,
+no unquoting. That matters because the interesting inputs are the ones that
+contain line endings, and every shell passes those differently. There is no
+`--input-file`; if you need a multi-line input, use the syntax for your shell:
+
+```bash
+# bash / zsh: $'...' turns \n and \r into real bytes
+node chunk-probe.js --input $'a,b\nc,d\n'
+node chunk-probe.js --input $'a,b\r\nc,d\r\n'      # CRLF
+
+# PowerShell: use a here-string or build the string first
+$text = "a,b`r`nc,d`r`n"
+node chunk-probe.js --input $text
+```
+
+Passing `"a,b\nc,d\n"` in bash without `$'...'` hands over eight characters and
+two backslashes, not two lines. The report will then be about an input you did
+not mean to test, and it will look perfectly consistent — which is the worst
+possible answer. Check `inputBytes` in the `--json` output against the length
+you expected before believing any verdict.
+
 ## Exit codes and JSON output
 
 For CI you want a signal, not a paragraph. The exit code is:
