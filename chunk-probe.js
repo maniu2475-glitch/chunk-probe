@@ -275,12 +275,17 @@ function usage(out) {
   w('  --max N        largest chunk size to probe, default 20');
   w('  --input TEXT   use this input instead of the built-in fixtures');
   w('  --json         print a machine-readable report instead of text');
-  w('  --quiet, -q    suppress the text progress log');
+  w('  --quiet, -q    suppress all text output; the exit code is then the');
+  w('                 only signal left (0 consistent, 1 inconsistent, 2 usage)');
   w('  --help, -h     print this help and exit 0');
   w('  --version, -v  print the version and exit 0');
   w('');
   w('Exit code: 0 if no inconsistency was found, 1 if any target was');
   w('inconsistent, 2 on a usage error.');
+  w('');
+  w('With --quiet the exit code is the whole answer: stdout and stderr are');
+  w('both empty, so a caller that ignores the exit status learns nothing.');
+  w('Add --json when you want the details without the progress log.');
 }
 
 /* A flag that takes a value was given nothing, or was given the next flag.

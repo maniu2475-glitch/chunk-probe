@@ -216,6 +216,12 @@ counting it as a pass.
 
 `--quiet` suppresses the text log; it changes nothing when `--json` is used.
 
+Standalone, `--quiet` empties stdout **and** stderr completely. The exit code is
+then the whole answer — a caller that ignores it learns nothing at all, including
+whether the run finished. Use `--quiet` when you are reading `$?` and nothing
+else; use `--json` when you want the details without the progress log; use
+neither when a human is going to look at the output.
+
 ## Using it on your own function
 
 Add a target to `TARGETS`:
