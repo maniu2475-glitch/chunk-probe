@@ -88,7 +88,62 @@ Running it with no arguments probes five targets against five fixtures:
 ```bash
 node chunk-probe.js --max 64              # probe chunk sizes 1..64
 node chunk-probe.js --input "your text"   # probe your own input
+node chunk-probe.js --json                # machine-readable report
 ```
+
+## Exit codes and JSON output
+
+For CI you want a signal, not a paragraph. The exit code is:
+
+| code | meaning |
+|---|---|
+| 0 | every target was consistent at every chunk size |
+| 1 | at least one target was inconsistent (the bug was reproduced) |
+| 2 | bad usage, e.g. `--max 0` |
+
+`--json` prints one object instead of the text log, so a pipeline can read it:
+
+```json
+{
+  "tool": "chunk-probe",
+  "version": "1.0.0",
+  "largestChunkSize": 20,
+  "inputMode": "built-in",
+  "combinations": 25,
+  "inconsistent": 15,
+  "consistentMeaningful": 10,
+  "noDiagnosticPower": 0,
+  "ok": false,
+  "results": [
+    {
+      "target": "naive-csv-split",
+      "fixture": "quoted comma",
+      "inputBytes": 47,
+      "maxChunk": 20,
+      "verdict": "inconsistent",
+      "diffCount": 20,
+      "firstDiffChunkSize": 1,
+      "baseline": [["id", "name", "note"], ["1", "Alice", "says hi", " ok"], ["2", "Bob", "plain"]],
+      "firstDiffResult": [["i"], ["d"], ["", ""], ["n"], ["a"], ["m"], ["e"]]
+    }
+  ]
+}
+```
+
+`verdict` is one of:
+
+- `inconsistent` — the bug. `diffCount` chunk sizes disagree.
+- `consistent-meaningful` — no diff, and the paired control target fails on the
+  same fixture, so the pass is informative rather than vacuous.
+- `no-diagnostic-power` — no diff, but the control also passes, so the fixture
+  cannot distinguish a correct parser from a broken one.
+- `no-control` — no diff and no control target was declared for this target.
+
+That third and fourth case matter. A green result from a fixture that no broken
+parser fails is not evidence of anything, and the tool says so instead of
+counting it as a pass.
+
+`--quiet` suppresses the text log; it changes nothing when `--json` is used.
 
 ## Using it on your own function
 
