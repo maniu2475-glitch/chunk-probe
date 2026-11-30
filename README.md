@@ -3,11 +3,20 @@
 Finds the bug where a function gives different answers depending on how you
 slice its input.
 
+A zero-dependency consistency checker for **incremental / streaming parsers**.
+Point it at a CSV parser, a JSON parser, or your own chunked reader, and it
+reports every chunk size where the output stops matching what the same data
+produces in one piece.
+
 ```bash
 node chunk-probe.js
 ```
 
 No dependencies. No install. No account.
+
+**Keywords:** chunked input, chunk boundary, streaming parser, incremental
+parser, silent data corruption, buffer split, edge cases, fuzz-style
+differential testing, Node.js CLI, dependency-free.
 
 ## The problem
 
@@ -39,6 +48,21 @@ size | bufferedSplit matches whole? | naivePerChunk matches whole?
    2 |   YES                 |   no  <- BUG
   ...
 ```
+
+## How this differs from a normal unit test
+
+A unit test asserts that `parse(input)` equals an expected value. It cannot
+find this class of bug, because the bug is not a wrong answer — it is **two
+different answers from the same bytes**. You need a second dimension to compare
+against, and the natural one is the chunk size.
+
+This also means the tool needs no fixtures to be written by hand and no
+expected output to maintain. It generates the baseline at runtime by parsing
+the input in one piece, then varies the delivery. Any divergence from that
+self-generated baseline is reported. That works on code you have no tests for.
+
+It is a differential test, in the same family as fuzzing — differing only in
+what gets varied: not the input, but the boundaries.
 
 ## Built-in demo
 
@@ -85,6 +109,22 @@ Add a target to `TARGETS`:
 
 If your result is a large structure, compare a hash or a count instead -- just
 be aware that a lossy comparison can hide differences.
+
+## Debugging a reported difference
+
+When the tool reports `DIFF`, it prints the first chunk size that disagrees
+plus both results. To reproduce it by hand and find the root cause:
+
+1. Take the smallest failing chunk size. Larger ones often hide the cause.
+2. Write the chunks out and look at which one ends mid-token — mid-field,
+   mid-escape, mid-UTF-8-sequence, or mid-CRLF.
+3. Ask what state the parser must carry across that seam. If none is carried,
+   that is the bug.
+4. Add the smallest input that still fails as a regression fixture.
+
+Chunk size 1 is the most informative case: every token gets split, so a
+missing state variable shows up immediately. It is also the least realistic,
+which is why the tool probes a range rather than only 1.
 
 ## A rule I got wrong
 
