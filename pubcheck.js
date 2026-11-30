@@ -29,6 +29,14 @@ const pkg = JSON.parse(fs.readFileSync(path.join(DIR, 'package.json'), 'utf8'));
   ok('engines declares a node floor', !!pkg.engines && !!pkg.engines.node);
   ok('description is a sentence, not a keyword list',
     pkg.description.length > 40 && pkg.description.includes(' '));
+  /* npm 搜索结果列表会把长描述截断，超出的部分没人看得到。
+     把上限写进检查，避免以后又写长。 */
+  ok('description fits npm search result list (<= 90 chars)',
+    pkg.description.length <= 90, pkg.description.length + ' chars');
+  ok('description names the domain, not just "a function"',
+    /parser|stream|chunk|buffer|csv|json/i.test(pkg.description));
+  ok('keywords count is 5..20', (pkg.keywords || []).length >= 5 &&
+    (pkg.keywords || []).length <= 20, (pkg.keywords || []).length + '');
 }
 
 /* --- 2. files 里列出的每个文件都存在 --- */
