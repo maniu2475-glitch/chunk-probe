@@ -1,0 +1,12 @@
+# The bin entry needs an LF line ending. With core.autocrlf=true on Windows a
+# CRLF checkout turns the shebang into "#!/usr/bin/env node\r", and on Linux the
+# kernel then looks for an interpreter literally named "node\r" -- the command
+# fails with no useful error. Pin the text files that ship in the npm tarball.
+*.js    text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.sh    text eol=lf
+
+# The bin file must stay executable in the repo so a clone extracts it that way.
+chunk-probe.js text eol=lf
