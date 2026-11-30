@@ -12,7 +12,19 @@ const bad = [];
 function ok(l, c, d) { if (c) pass++; else { fail++; bad.push(l + (d ? '  ' + d : '')); } }
 
 const DIR = __dirname;
-const pkg = JSON.parse(fs.readFileSync(path.join(DIR, 'package.json'), 'utf8'));
+/* 读 package.json 时先剥掉 BOM 再解析。不移除的话，一个带 BOM 的
+   package.json 会让 JSON.parse 直接抛异常，整个发布检查当场崩掉，
+   报的还是一句和 BOM 毫无关系的 "Unexpected token" —— 检查工具自己
+   先死了，比它要查的问题更糟。真正的 BOM 断言在后面第 7 段。 */
+const pkgRaw = fs.readFileSync(path.join(DIR, 'package.json'), 'utf8')
+  .replace(/^\uFEFF/, '');
+let pkg;
+try {
+  pkg = JSON.parse(pkgRaw);
+} catch (e) {
+  console.error('package.json 不是合法 JSON: ' + e.message);
+  process.exit(1);
+}
 
 /* --- 1. package.json 必备字段 --- */
 {
@@ -146,6 +158,18 @@ const pkg = JSON.parse(fs.readFileSync(path.join(DIR, 'package.json'), 'utf8'));
     let c = 0;
     for (let i = 0; i < b.length; i++) if (b[i] === 10 && i > 0 && b[i - 1] === 13) c++;
     ok(f + ' uses LF', c === 0, c + ' CRLF');
+  }
+
+  /* BOM：Windows 上的编辑器（记事本、部分 PowerShell 写法）默认会加
+     EF BB BF，而 Node 的 JSON.parse 不认 BOM，npm 某些版本也读不出字段。
+     这类文件在作者机器上"看起来完全正常"，发出去别人装就报
+     "Unexpected token in JSON"。检查的是发布物，所以每个会被 npm 读取的
+     文件都要查，不只是 bin。 */
+  for (const f of ['package.json', 'chunk-probe.js', 'README.md', 'LICENSE']) {
+    const b = fs.readFileSync(path.join(DIR, f));
+    const hasBom = b.length >= 3 && b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF;
+    ok(f + ' has no UTF-8 BOM', !hasBom,
+      'starts with EF BB BF -- JSON.parse and some npm versions choke on it');
   }
 }
 

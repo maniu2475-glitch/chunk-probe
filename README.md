@@ -9,19 +9,20 @@ reports every chunk size where the output stops matching what the same data
 produces in one piece.
 
 ```bash
-npx chunk-probe               # no install needed
-npx chunk-probe --max 64      # wider sweep
-npx chunk-probe --json        # machine-readable, for CI
-```
-
-Or from a clone:
-
-```bash
-node chunk-probe.js
+git clone https://github.com/maniu2475-glitch/chunk-probe
+cd chunk-probe
+node chunk-probe.js               # default sweep
+node chunk-probe.js --max 64      # wider sweep
+node chunk-probe.js --json        # machine-readable, for CI
 ```
 
 No dependencies. No account. Exit code 0 = consistent, 1 = found a
 disagreement, 2 = bad usage.
+
+> **Not on npm yet.** `npx chunk-probe` will 404 until it is published. The
+> clone commands above are the supported way in. If you'd rather not clone,
+> download [`chunk-probe.js`](./chunk-probe.js) on its own — it is one file
+> with no imports.
 
 **Keywords:** chunked input, chunk boundary, streaming parser, incremental
 parser, silent data corruption, buffer split, edge cases, fuzz-style
@@ -133,7 +134,13 @@ For CI you want a signal, not a paragraph. The exit code is:
 |---|---|
 | 0 | every target was consistent at every chunk size |
 | 1 | at least one target was inconsistent (the bug was reproduced) |
-| 2 | bad usage, e.g. `--max 0` |
+| 2 | bad usage: `--max 0`, `--max abc`, `--max` with no value, or any unknown flag |
+
+An unrecognised flag is exit 2, never a silent default run. Until 2026-11-30
+`--nonsense-flag` fell through the argument loop untouched, printed 87 lines of
+the default demo and exited 1 — which a CI job reads as "found the bug" rather
+than "you typed it wrong".
+
 
 `--json` prints one object instead of the text log, so a pipeline can read it:
 

@@ -269,6 +269,32 @@ const FIXTURES = [
    CLI
    ============================================================ */
 
+function usage(out) {
+  const w = out || console.log;
+  w('Usage: node chunk-probe.js [--max N] [--input "text"] [--json] [--quiet]');
+  w('  --max N        largest chunk size to probe, default 20');
+  w('  --input TEXT   use this input instead of the built-in fixtures');
+  w('  --json         print a machine-readable report instead of text');
+  w('  --quiet, -q    suppress the text progress log');
+  w('  --help, -h     print this help and exit 0');
+  w('  --version, -v  print the version and exit 0');
+  w('');
+  w('Exit code: 0 if no inconsistency was found, 1 if any target was');
+  w('inconsistent, 2 on a usage error.');
+}
+
+/* A flag that takes a value was given nothing, or was given the next flag.
+ * Without this check `--max` at the end of argv silently kept the default and
+ * the run looked successful -- the exit-code contract in the README says a
+ * usage error must be 2, and it was 1. */
+function needsValue(name, next) {
+  if (next === undefined || next.startsWith('-')) {
+    console.error('chunk-probe: ' + name + ' needs a value');
+    usage(console.error);
+    process.exit(2);
+  }
+}
+
 function main() {
   const args = process.argv.slice(2);
   let maxChunk = 20;
@@ -277,21 +303,24 @@ function main() {
   let quiet = false;
 
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--max' && args[i + 1]) { maxChunk = parseInt(args[++i], 10); }
-    else if (args[i] === '--input' && args[i + 1]) { customInput = args[++i]; }
-    else if (args[i] === '--json') { jsonOut = true; }
-    else if (args[i] === '--quiet' || args[i] === '-q') { quiet = true; }
-    else if (args[i] === '--help' || args[i] === '-h') {
-      console.log('Usage: node chunk-probe.js [--max N] [--input "text"] [--json] [--quiet]');
-      console.log('       npx chunk-probe [--max N] [--input "text"] [--json] [--quiet]');
-      console.log('  --max N        largest chunk size to probe, default 20');
-      console.log('  --input TEXT   use this input instead of the built-in fixtures');
-      console.log('  --json         print a machine-readable report instead of text');
-      console.log('  --quiet, -q    suppress the text progress log');
-      console.log('');
-      console.log('Exit code: 0 if no inconsistency was found, 1 if any target was');
-      console.log('inconsistent, 2 on a usage error.');
+    const a = args[i];
+    if (a === '--max') { needsValue('--max', args[i + 1]); maxChunk = parseInt(args[++i], 10); }
+    else if (a === '--input') { needsValue('--input', args[i + 1]); customInput = args[++i]; }
+    else if (a === '--json') { jsonOut = true; }
+    else if (a === '--quiet' || a === '-q') { quiet = true; }
+    else if (a === '--help' || a === '-h') { usage(); return; }
+    else if (a === '--version' || a === '-v') {
+      console.log(require('./package.json').version);
       return;
+    }
+    else {
+      /* Anything unrecognised is a usage error. Previously every unknown flag
+       * fell through this loop untouched and the default demo ran, so a typo
+       * like `--nonsense-flag` produced 87 lines of output and exit 1 -- which
+       * a caller reads as "found a disagreement", not "you typed it wrong". */
+      console.error('chunk-probe: unknown option ' + JSON.stringify(a));
+      usage(console.error);
+      process.exit(2);
     }
   }
 
