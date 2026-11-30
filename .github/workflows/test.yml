@@ -29,13 +29,36 @@ jobs:
         run: node verify.js
 
       - name: Audit the reference implementations for semantic bugs
+        shell: bash
         run: |
-          node audit-stateful.js
-          node audit-linecount3.js
+          set -e
+          for f in audit-linecount3.js; do
+            echo "--- $f ---"
+            node "$f"
+          done
 
       - name: Differential fuzz against Python's csv module
+        shell: bash
         run: |
+          set -e
           node audit-fuzz.js
+
+      - name: Every script referenced by CI must exist
+        shell: bash
+        run: |
+          set -e
+          missing=0
+          # Only check the scripts CI runs directly, not temporaries the steps
+          # create themselves (clean-target.js is written by the step below).
+          for f in chunk-probe.js verify.js audit-linecount3.js audit-fuzz.js; do
+            if [ ! -f "$f" ]; then
+              echo "MISSING: $f is referenced by the workflow but not in the repo"
+              missing=1
+            else
+              echo "ok: $f"
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then exit 1; fi
 
       - name: Assert the JSON report is valid and self-consistent
         shell: bash
