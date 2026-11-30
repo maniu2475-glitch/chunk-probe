@@ -226,11 +226,15 @@ than "you typed it wrong".
       "diffCount": 20,
       "firstDiffChunkSize": 1,
       "baseline": [["id", "name", "note"], ["1", "Alice", "says hi", " ok"], ["2", "Bob", "plain"]],
-      "firstDiffResult": [["i"], ["d"], ["", ""], ["n"], ["a"], ["m"], ["e"]]
+      "firstDiffResult": [["i"], ["d"], ["", ""], ["n"], ["a"], ["m"], ["e"], "… 37 more"]
     }
   ]
 }
 ```
+
+The `firstDiffResult` array above is abridged — that record actually has 44
+entries; the last element of the sample is a placeholder, not a real field. Every
+other value in this sample is verbatim output of `node chunk-probe.js --json`.
 
 `verdict` is one of:
 
