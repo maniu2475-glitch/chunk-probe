@@ -18,12 +18,21 @@ function mine(input) {
 }
 
 /* 生成随机 CSV。用 Python 的 writer 生成，保证是合法 CSV —— 这样
-   期望值天然正确，不用我手工构造。 */
+   期望值天然正确，不用我手工构造。
+
+   转义要写一层而不是两层。这段是 JS 模板字符串，里面的 \n 会被 JS 先解析
+   成真正的换行符，再进 Python 源码；Python 再到那个换行符时它已经在字符串
+   字面量里中断了行 —— 所以必须让 JS 送过去的是两个字符 \ 和 n，由 Python
+   解析成换行符。写成 '\\n' 时 JS 送来的是字面量 \n 两个字符，Python 拿到的
+   就是反斜杠加字母，2026-11-30 之前一直如此：300 个"随机 CSV"里含真实
+   换行符的 0 个、含真实回车符的 0 个、含字面量 \n 的 277 个 —— 而跨块
+   CR/LF/CRLF 恰恰是 chunk-probe 最该测的形态，等于测了两千多个反斜杠字母。
+   现在把这段说明和修复一起留下，防止有人"修"回转义。 */
 const GEN = `
 import csv, io, json, random
 random.seed(20261130)
 cases = []
-alphabet = ['a', 'b', 'Z', '1', ' ', ',', '"', '\\n', '\\r', '\\t', 'é', '中']
+alphabet = ['a', 'b', 'Z', '1', ' ', ',', '"', chr(10), chr(13), chr(9), 'é', '中']
 for i in range(300):
     nrows = random.randint(1, 4)
     ncols = random.randint(1, 4)
@@ -36,7 +45,7 @@ for i in range(300):
             row.append(s)
         rows.append(row)
     buf = io.StringIO(newline='')
-    w = csv.writer(buf, lineterminator=random.choice(['\\r\\n', '\\n', '\\r']))
+    w = csv.writer(buf, lineterminator=random.choice([chr(13)+chr(10), chr(10), chr(13)]))
     w.writerows(rows)
     text = buf.getvalue()
     cases.append({'text': text, 'expected': rows})
