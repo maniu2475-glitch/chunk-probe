@@ -51,32 +51,77 @@ const TARGETS = [
   /* ---------- correct CSV with a quoting state machine ---------- */
   {
     name: 'stateful-csv',
-    note: 'Keeps inQuotes and quotePending across chunk boundaries.',
+    note: 'Keeps inQuotes, quotePending and crPending across chunk boundaries.',
     fn: function (chunks, done) {
       const rows = [];
       let field = '', row = [], inQuotes = false, quotePending = false;
+      /* crPending: a bare CR may be the first half of CRLF, or a lone CR
+         line ending. Either way it terminates the row; we only need to know
+         whether the next character is LF so we do not emit an empty row. */
+      let crPending = false;
+      /* fieldStarted: distinguishes "" (one empty field) from no field at all,
+         and decides whether a trailing delimiter produced an empty field. */
+      let fieldStarted = false;
+
+      function endRow() {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+        fieldStarted = false;
+      }
+
       for (const c of chunks) {
         for (let i = 0; i < c.length; i++) {
           const ch = c[i];
+
+          /* CR swallowed the previous line ending already? then eat the LF. */
+          if (crPending) {
+            crPending = false;
+            if (ch === '\n') continue;
+            /* not an LF: fall through and treat ch normally */
+          }
+
           if (quotePending) {
             quotePending = false;
             if (ch === '"') { field += '"'; continue; }
             inQuotes = false;
             /* fall through to normal character handling */
           }
+
           if (inQuotes) {
             if (ch === '"') quotePending = true;
             else field += ch;
+          } else if (ch === '"') {
+            /* A quote only opens a quoted field at the start of a field.
+               Mid-field it is taken literally, which is what Python's csv
+               module and csv-parse both do for ab"cd. */
+            if (!fieldStarted) { inQuotes = true; fieldStarted = true; }
+            else field += '"';
+          } else if (ch === ',') {
+            row.push(field);
+            field = '';
+            fieldStarted = false;
+          } else if (ch === '\n') {
+            endRow();
+          } else if (ch === '\r') {
+            endRow();
+            crPending = true;
           } else {
-            if (ch === '"') { inQuotes = true; }
-            else if (ch === ',') { row.push(field); field = ''; }
-            else if (ch === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
-            else if (ch === '\r') { /* skip */ }
-            else field += ch;
+            field += ch;
+            fieldStarted = true;
           }
         }
       }
-      if (field.length || row.length) { row.push(field); rows.push(row); }
+
+      /* A lone trailing field counts when it was started (chars seen, or a
+         delimiter opened it), or when there is no row yet and no data at all
+         was supplied -- in that last case the input is empty and so is the
+         output. */
+      if (fieldStarted || field.length || row.length) {
+        row.push(field);
+        rows.push(row);
+      }
       done(rows);
     },
   },
@@ -109,14 +154,46 @@ const TARGETS = [
   /* ---------- correct line counter ---------- */
   {
     name: 'stateful-line-count',
-    note: 'Subtracts the line double-counted at each seam.',
+    note: 'Counts lines with the split() convention, but recognises CRLF, a ' +
+      'lone CR and a lone LF as line breaks, subtracting the line ' +
+      'double-counted at each seam.',
     fn: function (chunks, done) {
-      let total = 0;
-      for (let i = 0; i < chunks.length; i++) {
-        total += chunks[i].split('\n').length;
-        if (i > 0 && chunks[i].length > 0) total -= 1;
+      /* The split('\\n') convention counts a trailing separator as opening a
+         final empty line, so "a\\nb\\n" is 3 and "" is 1. Keep that convention
+         -- it is the one the naive control uses, so the two are comparable --
+         but stop treating a lone CR as an ordinary character. */
+      let lines = 0;
+      let sawAny = false;
+      let prevWasCR = false;
+
+      for (let ci = 0; ci < chunks.length; ci++) {
+        const c = chunks[ci];
+        if (c.length) sawAny = true;
+
+        for (let i = 0; i < c.length; i++) {
+          const ch = c[i];
+
+          /* CR is a line break. The LF of a CRLF pair must not count again. */
+          if (ch === '\r') {
+            lines++;
+            prevWasCR = true;
+            continue;
+          }
+          if (ch === '\n') {
+            if (prevWasCR) { prevWasCR = false; continue; }
+            lines++;
+            prevWasCR = false;
+            continue;
+          }
+          prevWasCR = false;
+        }
       }
-      done(total);
+
+      /* Following the split('\\n') convention, the text after the final
+         break is a line of its own, and empty input is one empty line. */
+      lines += 1;
+      if (!sawAny && chunks.length === 0) lines = 1;
+      done(lines);
     },
   },
 ];
