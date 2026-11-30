@@ -1,27 +1,49 @@
 {
   "name": "chunk-probe",
   "version": "1.0.0",
-  "description": "Find the bug where a function gives different answers depending on how you slice its input",
+  "description": "Find the bug where a function gives a different answer depending on how its input was sliced, not what it contains",
   "main": "chunk-probe.js",
   "bin": {
     "chunk-probe": "chunk-probe.js"
   },
   "scripts": {
     "demo": "node chunk-probe.js",
-    "verify": "node verify.js"
+    "verify": "node verify.js",
+    "audit": "node audit-linecount3.js",
+    "fuzz": "node audit-fuzz.js",
+    "test": "node verify.js"
   },
   "keywords": [
     "streaming",
     "chunk",
+    "chunked",
     "parser",
     "csv",
     "json",
     "testing",
-    "debugging"
+    "debugging",
+    "fuzzing",
+    "differential-testing",
+    "reproducible"
   ],
-  "license": "MIT",
   "files": [
     "chunk-probe.js",
-    "README.md"
-  ]
+    "README.md",
+    "verify.js",
+    "audit-fuzz.js",
+    "audit-linecount3.js",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maniu2475-glitch/chunk-probe.git"
+  },
+  "bugs": {
+    "url": "https://github.com/maniu2475-glitch/chunk-probe/issues"
+  },
+  "homepage": "https://maniu2475-glitch.github.io/tools-en/writing-streaming-csv-quote-boundary.html",
+  "license": "MIT"
 }
