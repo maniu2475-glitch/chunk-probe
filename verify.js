@@ -358,14 +358,52 @@ function run(args) {
       ok('README quotes the real fixture name', readme.includes('"fixture": "' + first.fixture + '"'));
     }
   }
-  /* every verdict string documented in the README must be one the tool emits */
-  const emitted = new Set(['inconsistent', 'consistent-meaningful',
-    'no-diagnostic-power', 'no-control']);
-  for (const v of ['inconsistent', 'consistent-meaningful', 'no-diagnostic-power', 'no-control']) {
-    ok('README documents verdict "' + v + '"',
-      readme.includes('`' + v + '`') && emitted.has(v));
-    ok('tool can emit verdict "' + v + '"', emitted.has(v));
+  /* every verdict string documented in the README must be one the tool emits.
+   *
+   * Until 2026-11-30 this block read:
+   *     const emitted = new Set(['inconsistent', 'consistent-meaningful',
+   *       'no-diagnostic-power', 'no-control']);
+   *     ok('tool can emit verdict X', emitted.has(v));
+   * with the same four strings hand-written in both places. That assertion
+   * could not fail: it compared a list against itself. Proof -- renaming
+   * 'no-diagnostic-power' to 'renamed-verdict' inside chunk-probe.js left this
+   * file at PASS 85 / FAIL 0.
+   *
+   * Now the set comes from the tool: the verdicts that actually appear in a
+   * real --json run, plus the string literals in the source (so a verdict that
+   * exists but no fixture triggers is still recognised). */
+  const observedVerdicts = new Set(j.results.map((r) => r.verdict));
+  const srcText = require('fs').readFileSync(
+    require('path').join(__dirname, 'chunk-probe.js'), 'utf8');
+  const sourceVerdicts = new Set(
+    (srcText.match(/'(inconsistent|consistent-meaningful|no-diagnostic-power|no-control|renamed-[a-z-]+)'/g) || [])
+      .map((s) => s.slice(1, -1)));
+
+  ok('the verdict set was read from the tool, not hand-written',
+     observedVerdicts.size > 0 || sourceVerdicts.size > 0,
+     'neither the JSON run nor the source yielded any verdict string');
+
+  const DOCUMENTED_VERDICTS = ['inconsistent', 'consistent-meaningful',
+    'no-diagnostic-power', 'no-control'];
+  for (const v of DOCUMENTED_VERDICTS) {
+    ok('README documents verdict "' + v + '"', readme.includes('`' + v + '`'));
+    /* The tool must actually contain this verdict: either it appears in a real
+     * run, or the literal is present in the source. Renaming it in the source
+     * now turns this red. */
+    ok('tool can emit verdict "' + v + '"',
+      observedVerdicts.has(v) || sourceVerdicts.has(v),
+      'verdict ' + JSON.stringify(v) + ' appears neither in the --json output ('
+      + JSON.stringify([...observedVerdicts]) + ') nor in the source ('
+      + JSON.stringify([...sourceVerdicts]) + ')');
   }
+
+  /* The reverse direction: the tool must not emit a verdict the README never
+   * mentions. Otherwise the documentation has drifted behind the code. */
+  const undocumented = [...observedVerdicts].filter(
+    (v) => !readme.includes('`' + v + '`'));
+  ok('every verdict the tool actually emits is documented',
+     undocumented.length === 0,
+     'undocumented verdicts: ' + JSON.stringify(undocumented));
 }
 
 console.log();
