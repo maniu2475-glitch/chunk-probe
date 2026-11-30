@@ -283,6 +283,7 @@ function main() {
     else if (args[i] === '--quiet' || args[i] === '-q') { quiet = true; }
     else if (args[i] === '--help' || args[i] === '-h') {
       console.log('Usage: node chunk-probe.js [--max N] [--input "text"] [--json] [--quiet]');
+      console.log('       npx chunk-probe [--max N] [--input "text"] [--json] [--quiet]');
       console.log('  --max N        largest chunk size to probe, default 20');
       console.log('  --input TEXT   use this input instead of the built-in fixtures');
       console.log('  --json         print a machine-readable report instead of text');
