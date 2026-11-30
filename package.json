@@ -1,7 +1,7 @@
 {
   "name": "chunk-probe",
   "version": "1.0.0",
-  "description": "Find the bug where a function gives a different answer depending on how its input was sliced, not what it contains",
+  "description": "Find streaming-parser bugs caused by chunk boundaries: same bytes, different result",
   "main": "chunk-probe.js",
   "bin": {
     "chunk-probe": "chunk-probe.js"
