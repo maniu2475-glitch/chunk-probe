@@ -17,7 +17,30 @@ const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
 /* --- Semantic correctness of the reference parser ---
    Chunk-consistency alone proves nothing: an implementation that is wrong in
    the same way at every chunk size passes trivially. These cases pin the
-   semantics against Python's csv module and csv-parse, both of which agree. */
+   semantics a second way.
+
+   Where the expectations come from, stated honestly: they were written by hand
+   from RFC 4180, then checked against two real parsers on 2026-11-30
+   (labs/heic-test/csv-semantics-crosscheck.py). Thirteen of the fifteen agree
+   everywhere. Two do not, and the disagreement is kept rather than papered over:
+
+     bare CR ("ab\rcd,e\n")
+       Python's csv                -> [['ab'], ['cd', 'e']]
+       csv-parse                   -> [['ab'], ['cd', 'e\n']]   keeps the LF
+       we assert the Python reading: a lone CR ends the record, and the LF that
+       follows it terminates an empty record that csv-parse folds back in.
+
+     quote mid-field ('ab"cd,e\n')
+       Python's csv                -> [['ab"cd', 'e']]          literal
+       csv-parse                   -> raises Invalid Opening Quote
+       we assert the literal reading. A '"' that is not at the start of a field
+       is just a character; RFC 4180 does not licence rejecting the document.
+
+   Note that Python only answers the lone-CR question when its stream is opened
+   with newline='' -- with the default it raises "new-line character seen in
+   unquoted field". The expectations below encode the newline='' reading, which
+   is the one that sees CR/LF/CRLF itself.
+*/
 {
   const { TARGETS } = require(path.join(__dirname, 'chunk-probe.js'));
   const stateful = TARGETS.find((t) => t.name === 'stateful-csv');
