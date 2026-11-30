@@ -11,10 +11,17 @@ produces in one piece.
 ```bash
 git clone https://github.com/maniu2475-glitch/chunk-probe
 cd chunk-probe
-node chunk-probe.js               # default sweep
-node chunk-probe.js --max 64      # wider sweep
+node chunk-probe.js               # default sweep: chunk sizes 1..20
+node chunk-probe.js --max 64      # wider sweep: 1..64
 node chunk-probe.js --json        # machine-readable, for CI
 ```
+
+The default sweep is `--max 20`, so it probes chunk sizes 1 through 20 and no
+further. Every number in the report — including `firstDiffChunkSize` — is
+relative to that ceiling. A parser can look consistent at 20 and still break at
+21, so a clean default run is evidence about sizes 1..20, not a proof. Raise
+`--max` when the input is long, when quoted fields are long, or when you are
+chasing a report that only reproduces at a specific chunk size.
 
 No dependencies. No account. Exit code 0 = consistent, 1 = found a
 disagreement, 2 = bad usage.
