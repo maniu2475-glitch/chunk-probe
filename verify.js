@@ -14,6 +14,119 @@ function ok(label, cond, detail) {
 
 const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
 
+/* --- Semantic correctness of the reference parser ---
+   Chunk-consistency alone proves nothing: an implementation that is wrong in
+   the same way at every chunk size passes trivially. These cases pin the
+   semantics against Python's csv module and csv-parse, both of which agree. */
+{
+  const { TARGETS } = require(path.join(__dirname, 'chunk-probe.js'));
+  const stateful = TARGETS.find((t) => t.name === 'stateful-csv');
+  ok('stateful-csv target exists', !!stateful);
+
+  if (stateful) {
+    const parse = (s) => { let r; stateful.fn([s], (x) => { r = x; }); return r; };
+    const SEMANTIC = [
+      ['a,b\nc,d\n', [['a', 'b'], ['c', 'd']], 'plain'],
+      ['a,b\nc,d', [['a', 'b'], ['c', 'd']], 'no trailing newline'],
+      ['a,b,\n', [['a', 'b', '']], 'trailing empty field'],
+      ['a,,\n', [['a', '', '']], 'two trailing empty fields'],
+      ['"a,b",c\n', [['a,b', 'c']], 'quoted comma'],
+      ['"a\nb",c\n', [['a\nb', 'c']], 'quoted newline'],
+      ['"a""b",c\n', [['a"b', 'c']], 'escaped quote'],
+      ['"",b\n', [['', 'b']], 'empty quoted field'],
+      ['a,b\r\nc,d\r\n', [['a', 'b'], ['c', 'd']], 'CRLF'],
+      ['a,b\rc,d\r', [['a', 'b'], ['c', 'd']], 'lone CR line endings'],
+      ['ab\rcd,e\n', [['ab'], ['cd', 'e']], 'bare CR terminates a row'],
+      ['ab"cd,e\n', [['ab"cd', 'e']], 'quote mid-field is literal'],
+      ['a\nb\n', [['a'], ['b']], 'single column'],
+      ['a', [['a']], 'single field, no newline'],
+      [',\n', [['', '']], 'all empty fields'],
+    ];
+
+    for (const [input, want, label] of SEMANTIC) {
+      ok('semantics: ' + label,
+        JSON.stringify(parse(input)) === JSON.stringify(want),
+        JSON.stringify(parse(input)) + ' != ' + JSON.stringify(want));
+    }
+
+    /* the three bugs that were fixed must stay fixed across chunkings too */
+    for (const [input, want, label] of [
+      ['ab\rcd,e\n', [['ab'], ['cd', 'e']], 'bare CR'],
+      ['a,b\rc,d\r', [['a', 'b'], ['c', 'd']], 'lone CR'],
+      ['ab"cd,e\n', [['ab"cd', 'e']], 'mid-field quote'],
+    ]) {
+      let bad = 0;
+      for (let cs = 1; cs <= input.length; cs++) {
+        const chunks = [];
+        for (let i = 0; i < input.length; i += cs) chunks.push(input.slice(i, i + cs));
+        let r; stateful.fn(chunks, (x) => { r = x; });
+        if (JSON.stringify(r) !== JSON.stringify(want)) bad++;
+      }
+      ok('regression: ' + label + ' correct at every chunk size', bad === 0,
+        bad + ' chunk sizes wrong');
+    }
+
+    /* a bare CR at the very end of a chunk must not swallow the next line */
+    {
+      let r; stateful.fn(['a,b\r', '\nc,d\r\n'], (x) => { r = x; });
+      ok('CRLF split across chunks produces two rows',
+        JSON.stringify(r) === JSON.stringify([['a', 'b'], ['c', 'd']]),
+        JSON.stringify(r));
+    }
+  }
+
+  /* --- stateful-line-count, same lesson ---
+     It is the paired "correct" control for naive-line-count, and it also used
+     to ignore a lone CR entirely. Under the split('\n') convention a trailing
+     separator opens one more line, so "a\nb\n" is 3 and "" is 1 -- that
+     convention is kept deliberately, because the naive control uses it and the
+     two must be comparable. */
+  const lineCount = TARGETS.find((t) => t.name === 'stateful-line-count');
+  ok('stateful-line-count target exists', !!lineCount);
+  if (lineCount) {
+    const count = (s) => { let r; lineCount.fn([s], (x) => { r = x; }); return r; };
+    const LINE_CASES = [
+      ['a\nb\nc\n', 4, 'LF with trailing break'],
+      ['a\nb\nc', 3, 'LF without trailing break'],
+      ['a\r\nb\r\nc\r\n', 4, 'CRLF'],
+      ['a\rb\rc\r', 4, 'lone CR line endings'],
+      ['a\r\nb\nc\r\n', 4, 'mixed CRLF and LF'],
+      ['abc', 1, 'single line'],
+      ['', 1, 'empty input'],
+      ['a\n\n\nb\n', 5, 'blank lines'],
+    ];
+    for (const [input, want, label] of LINE_CASES) {
+      ok('line count: ' + label, count(input) === want,
+        count(input) + ' != ' + want + ' for ' + JSON.stringify(input));
+    }
+
+    /* and it must be stable across chunkings */
+    let lcBad = 0;
+    for (const [input, want] of LINE_CASES) {
+      for (let cs = 1; cs <= Math.max(1, input.length); cs++) {
+        const chunks = [];
+        for (let i = 0; i < input.length; i += cs) chunks.push(input.slice(i, i + cs));
+        if (input.length === 0 && chunks.length === 0) chunks.push('');
+        let r; lineCount.fn(chunks, (x) => { r = x; });
+        if (r !== want) lcBad++;
+      }
+    }
+    ok('line count is chunk-size independent', lcBad === 0, lcBad + ' failures');
+
+    /* the fixed count must still differ from the naive control, otherwise the
+       fixture stops being diagnostic */
+    const naiveCount = TARGETS.find((t) => t.name === 'naive-line-count');
+    if (naiveCount) {
+      const nv = (s) => {
+        let r; naiveCount.fn([s.slice(0, 3), s.slice(3)], (x) => { r = x; }); return r;
+      };
+      ok('line count differs from the naive control on CR input',
+        count('a\rb\rc\r') !== nv('a\rb\rc\r'),
+        count('a\rb\rc\r') + ' vs ' + nv('a\rb\rc\r'));
+    }
+  }
+}
+
 let out = '';
 try {
   out = execSync('node chunk-probe.js', { cwd: __dirname, encoding: 'utf8' });
