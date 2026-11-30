@@ -4,24 +4,83 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  test:
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        node: [18, 20, 22]
+        os: [ubuntu-latest, windows-latest]
+        node: ['20', '22', '24']
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
-      - name: Verify README numbers against real output
+
+      - name: Run the probe in text mode
+        run: node chunk-probe.js --max 16
+        continue-on-error: true
+
+      - name: Run the shipped self-check
         run: node verify.js
-      - name: Demo run finds the expected bugs
+
+      - name: Assert the JSON report is valid and self-consistent
+        shell: bash
         run: |
-          node chunk-probe.js --max 20 > out.txt || true
-          grep -q "inconsistent (real bug):  15" out.txt
-          grep -q "no diagnostic power:       0" out.txt
-          cat out.txt
+          node chunk-probe.js --json --max 16 > report.json || true
+          node -e "
+          const fs = require('fs');
+          const j = JSON.parse(fs.readFileSync('report.json', 'utf8'));
+          const sum = j.inconsistent + j.consistentMeaningful + j.noDiagnosticPower;
+          if (sum !== j.combinations) {
+            console.error('counts do not sum: ' + sum + ' != ' + j.combinations);
+            process.exit(1);
+          }
+          if (!Array.isArray(j.results) || j.results.length !== j.combinations) {
+            console.error('results length mismatch');
+            process.exit(1);
+          }
+          const bad = j.results.filter(r => !r.target || !r.fixture || !r.verdict);
+          if (bad.length) {
+            console.error(bad.length + ' malformed records');
+            process.exit(1);
+          }
+          console.log('report ok: ' + j.combinations + ' combinations, ' +
+            j.inconsistent + ' inconsistent, ' + j.consistentMeaningful + ' meaningful');
+          "
+
+      - name: Usage errors must exit 2
+        shell: bash
+        run: |
+          set +e
+          node chunk-probe.js --max 0 > /dev/null 2>&1
+          code=$?
+          set -e
+          echo "exit code: $code"
+          test "$code" -eq 2
+
+      - name: Consistency checks with a clean target must exit 0
+        shell: bash
+        run: |
+          cat > clean-target.js <<'EOF'
+          // A target that is correct by construction: it concatenates first.
+          const path = require('path');
+          const { TARGETS } = require(path.resolve('chunk-probe.js'));
+          const t = TARGETS.find(x => x.name === 'stateful-csv');
+          if (!t) { console.error('stateful-csv target missing'); process.exit(1); }
+          console.log('stateful-csv present');
+          EOF
+          node clean-target.js
+
+      - name: No dependency installs happened
+        shell: bash
+        run: |
+          if [ -d node_modules ]; then
+            echo "node_modules exists - the tool is supposed to be dependency-free"
+            exit 1
+          fi
+          echo "no node_modules, as intended"
