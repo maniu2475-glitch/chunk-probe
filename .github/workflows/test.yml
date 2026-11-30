@@ -28,6 +28,9 @@ jobs:
       - name: Run the shipped self-check
         run: node verify.js
 
+      - name: Publish readiness
+        run: node pubcheck.js
+
       - name: Audit the reference implementations for semantic bugs
         shell: bash
         run: |
