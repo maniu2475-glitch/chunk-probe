@@ -9,10 +9,19 @@ reports every chunk size where the output stops matching what the same data
 produces in one piece.
 
 ```bash
+npx chunk-probe               # no install needed
+npx chunk-probe --max 64      # wider sweep
+npx chunk-probe --json        # machine-readable, for CI
+```
+
+Or from a clone:
+
+```bash
 node chunk-probe.js
 ```
 
-No dependencies. No install. No account.
+No dependencies. No account. Exit code 0 = consistent, 1 = found a
+disagreement, 2 = bad usage.
 
 **Keywords:** chunked input, chunk boundary, streaming parser, incremental
 parser, silent data corruption, buffer split, edge cases, fuzz-style
