@@ -1,0 +1,27 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Verify README numbers against real output
+        run: node verify.js
+      - name: Demo run finds the expected bugs
+        run: |
+          node chunk-probe.js --max 20 > out.txt || true
+          grep -q "inconsistent (real bug):  15" out.txt
+          grep -q "no diagnostic power:       0" out.txt
+          cat out.txt

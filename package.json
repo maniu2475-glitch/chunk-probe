@@ -1,0 +1,27 @@
+{
+  "name": "chunk-probe",
+  "version": "1.0.0",
+  "description": "Find the bug where a function gives different answers depending on how you slice its input",
+  "main": "chunk-probe.js",
+  "bin": {
+    "chunk-probe": "chunk-probe.js"
+  },
+  "scripts": {
+    "demo": "node chunk-probe.js",
+    "verify": "node verify.js"
+  },
+  "keywords": [
+    "streaming",
+    "chunk",
+    "parser",
+    "csv",
+    "json",
+    "testing",
+    "debugging"
+  ],
+  "license": "MIT",
+  "files": [
+    "chunk-probe.js",
+    "README.md"
+  ]
+}
